@@ -21,7 +21,7 @@ function period(d) {
   return { from: m + (first ? '01' : '16'), to: m + (first ? '15' : last), label: `${MON[mo - 1]} ${first ? '1–15' : '16–' + last}, ${y}` };
 }
 
-let B = null, S = { grp: 'staff', per: null, day: null, range: 'kinsenas', enc: null, q: '', w: null, setup: 'people' }, V = {}, seq = 0;
+let B = null, S = { grp: 'staff', per: null, day: null, range: 'kinsenas', enc: null, q: '', cat: '', w: null, setup: 'people' }, V = {}, seq = 0;
 const name = p => esc(p?.name), person = id => B.people.find(p => p.id === id);
 
 async function api(path, body) {
@@ -125,17 +125,24 @@ const setCart = (id, c) => c.length ? localStorage.setItem('cart-' + id, JSON.st
 function encodePage(id) {
   V = { id }; S.enc ||= today();
   page('+ Utang: ' + name(person(id)), `<label>Petsa sa papel<input type="date" data-c="enc" value="${S.enc}" max="${today()}"></label>
-  <input type="search" data-i="prod" placeholder="Pangita og paninda" aria-label="Pangita og paninda" value="${esc(S.q)}"><div class="grid" id="prods"></div><div id="cart"></div>`, { back: '#/tao/' + id });
+  <input type="search" data-i="prod" placeholder="Pangita og paninda" aria-label="Pangita og paninda" value="${esc(S.q)}"><div class="chips slide" id="cats"></div><div class="grid" id="prods"></div><div id="cart"></div>`, { back: '#/tao/' + id });
   prods(); cartBox();
 }
+// Known categories keep this order; ones Lola types herself follow.
+const CATS = ['Meals', 'Drinks', 'Junk food', 'Bread & sweets', 'Noodles & canned', 'Cooking', 'Cigarettes', 'Soap & toiletries'];
+const cats = () => { const have = new Set(B.products.map(p => p.cat).filter(Boolean)); return [...CATS.filter(c => have.has(c)), ...[...have].filter(c => !CATS.includes(c)).sort()]; };
 function prods() {
-  const q = S.q.trim().toLowerCase(), c = cart(V.id);
-  $('#prods').innerHTML = B.products.filter(p => p.name.toLowerCase().includes(q)).map(p => `<button class="tile${c.some(x => x.product_id === p.id) ? ' on' : ''}" data-a="add" data-id="${p.id}">${esc(p.name)}<small class="num">${p.price == null ? 'Walay presyo' : P(p.price)}</small></button>`).join('') +
+  const q = S.q.trim().toLowerCase(), c = cart(V.id), cs = cats();
+  if (!cs.includes(S.cat)) S.cat = '';
+  const box = $('#cats'), x = box.scrollLeft;
+  box.innerHTML = ['', ...cs].map(k => `<button data-a="cat" data-v="${esc(k)}" aria-pressed="${!q && k === S.cat}">${esc(k) || 'Tanan'}</button>`).join('');
+  box.scrollLeft = x;
+  $('#prods').innerHTML = B.products.filter(p => q ? p.name.toLowerCase().includes(q) : !S.cat || p.cat === S.cat).map(p => `<button class="tile${c.some(x => x.product_id === p.id) ? ' on' : ''}" data-a="add" data-id="${p.id}">${esc(p.name)}<small class="num">${p.price == null ? 'Walay presyo' : P(p.price)}</small></button>`).join('') +
     `<button class="tile" data-a="other"><b>+ Lain nga paninda</b></button>`;
 }
 function cartBox() {
   const c = cart(V.id); app.className = c.length ? 'cart' : '';
-  $('#cart').innerHTML = c.length ? `<div class="cartbox"><ul>${c.map((x, i) => `<li><span class="grow">${esc(x.name)}<br><span class="mute num">${P(x.price * x.qty)}</span></span><button class="qty" data-a="qty" data-i="${i}" data-v="-1" aria-label="Kuhaan ang ${esc(x.name)}">−</button><b class="num">${x.qty}</b><button class="qty" data-a="qty" data-i="${i}" data-v="1" aria-label="Dugangan ang ${esc(x.name)}">+</button></li>`).join('')}</ul><button class="btn go wide" data-a="saveutang">I-save ang ${P(sum(c, x => x.price * x.qty))}</button></div>` : '';
+  $('#cart').innerHTML = c.length ? `<div class="cartbox"><ul>${c.map((x, i) => `<li><button class="grow cp" data-a="cprice" data-i="${i}" aria-label="Usba ang presyo sa ${esc(x.name)}">${esc(x.name)}<br><span class="mute num">${P(x.price)} ang usa ✎</span></button><button class="qty" data-a="qty" data-i="${i}" data-v="-1" aria-label="Kuhaan ang ${esc(x.name)}">−</button><b class="num">${x.qty}</b><button class="qty" data-a="qty" data-i="${i}" data-v="1" aria-label="Dugangan ang ${esc(x.name)}">+</button></li>`).join('')}</ul><button class="btn go wide" data-a="saveutang">I-save ang ${P(sum(c, x => x.price * x.qty))}</button></div>` : '';
 }
 function addCart(p, price) {
   const c = cart(V.id), f = c.find(x => x.product_id === p.id && x.price === price);
@@ -163,11 +170,12 @@ const vname = v => v.brand === 'Uban' ? v.model : `${v.brand} ${v.model}`;
 const vprice = v => v.price ?? B.types.find(t => t.id === v.type)?.price ?? null;
 function washPage() {
   const day = S.day || today();
-  const w = S.w ||= { id: uid(), person_id: S.lastBoy || null, v: null, price: '', adds: {}, note: '', time: day === today() ? manila().slice(11, 16) : '', q: '', remember: true };
+  const w = S.w ||= { id: uid(), person_id: S.lastBoy || null, v: null, pk: null, price: '', adds: {}, note: '', time: day === today() ? manila().slice(11, 16) : '', q: '', remember: true };
   const boys = B.people.filter(p => p.grp === 'boy' && p.active);
   page('Nahugasan', `<p class="mute">${fd(day)}</p><span class="lbl">Kinsa ang naghugas?</span><div class="chips">${boys.map(p => `<button data-a="wboy" data-id="${p.id}" aria-pressed="${p.id === w.person_id}">${name(p)}</button>`).join('')}<button data-a="edit" data-t="people" data-grp="boy">+ Bag-o</button></div>
   <span class="lbl">Unsang sakyanan?</span>${w.v ? `<div class="list"><div class="item"><b class="grow">${esc(vname(w.v))}</b><button class="btn" data-a="wclear">Ilisi</button></div></div>
-  <label>Presyo sa hugas<input inputmode="decimal" data-i="wprice" value="${esc(w.price)}" placeholder="0"></label><div id="rem"></div>
+  <span class="lbl">Unsang serbisyo?</span><div class="chips">${[{ id: '', name: 'Regular nga hugas' }, ...B.packages].map(k => `<button data-a="wpack" data-id="${k.id}" aria-pressed="${k.id === (w.pk || '')}">${esc(k.name)}${k.price != null ? ' ' + peso(k.price) : ''}</button>`).join('')}</div>
+  <label>Presyo<input inputmode="decimal" data-i="wprice" value="${esc(w.price)}" placeholder="0"></label><div id="rem"></div>
   <span class="lbl">Dugang</span><div class="chips">${B.addons.map(a => `<button data-a="wadd" data-id="${a.id}" aria-pressed="${a.id in w.adds}">${esc(a.name)}</button>`).join('')}</div>
   ${B.addons.filter(a => a.id in w.adds).map(a => `<label>Presyo sa ${esc(a.name)}<input inputmode="decimal" data-i="waddp" data-id="${a.id}" value="${esc(w.adds[a.id])}" placeholder="0"></label>`).join('')}
   <div class="cols"><label>Oras<input type="time" data-i="wtime" value="${w.time}"></label><label>Plaka (kung gusto)<input data-i="wnote" maxlength="40" value="${esc(w.note)}"></label></div>
@@ -185,7 +193,7 @@ function washCalc() {
   const w = S.w, price = cents(w.price), def = vprice(w.v), adds = Object.values(w.adds).map(cents);
   const base = (price || 0) + (B.settings.addon_shared ? sum(adds, x => x || 0) : 0);
   $('#wshare').innerHTML = peso(Math.round(base * B.settings.pct / 100));
-  $('#rem').innerHTML = price != null && price === price && price !== def ? `<label class="check"><input type="checkbox" data-c="wrem"${w.remember ? ' checked' : ''}>Hinumdomi kini nga presyo para sa ${esc(vname(w.v))}</label>` : '';
+  $('#rem').innerHTML = price != null && price === price && !w.pk && price !== def ? `<label class="check"><input type="checkbox" data-c="wrem"${w.remember ? ' checked' : ''}>Hinumdomi kini nga presyo para sa ${esc(vname(w.v))}</label>` : '';
 }
 
 // ---------- kwenta ----------
@@ -206,7 +214,7 @@ function kwentaPage(R, d) {
 
 // ---------- setup ----------
 function setupPage() {
-  page('Listahan', `<label>Unsay usbon?<select data-c="setup">${[['people', 'Mga tawo'], ['products', 'Paninda ug presyo'], ['vehicles', 'Sakyanan ug presyo'], ['types', 'Presyo kada klase sa sakyanan'], ['addons', 'Armor ug uban pang dugang'], ['pct', 'Hatian sa boys'], ['pin', 'PIN ug backup']].map(([k, l]) => `<option value="${k}"${k === S.setup ? ' selected' : ''}>${l}</option>`).join('')}</select></label><div id="set"></div>`, { tab: 'setup' });
+  page('Listahan', `<label>Unsay usbon?<select data-c="setup">${[['people', 'Mga tawo'], ['products', 'Paninda ug presyo'], ['vehicles', 'Sakyanan ug presyo'], ['types', 'Presyo kada klase sa sakyanan'], ['packages', 'Mga package (Premium Care)'], ['addons', 'Armor ug uban pang dugang'], ['pct', 'Hatian sa boys'], ['pin', 'PIN ug backup']].map(([k, l]) => `<option value="${k}"${k === S.setup ? ' selected' : ''}>${l}</option>`).join('')}</select></label><div id="set"></div>`, { tab: 'setup' });
   S.sq = ''; setBody();
 }
 function setBody() {
@@ -219,7 +227,9 @@ function setBody() {
 function setRows() {
   const t = S.setup, label = x => t === 'vehicles' ? vname(x) : x.name;
   const rows = B[t].filter(x => x.active !== 0 && label(x).toLowerCase().includes((S.sq || '').toLowerCase()));
-  $('#rows').innerHTML = rows.length ? `<div class="list">${rows.map(x => `<button class="item" data-a="edit" data-t="${t}" data-id="${x.id}"><span class="grow">${esc(label(x))}</span><span class="mute num">${t === 'people' ? (x.grp === 'boy' ? 'Car wash' : 'Lot for Less') : x.price != null ? P(x.price) : t === 'vehicles' && vprice(x) != null ? P(vprice(x)) + ' (klase)' : 'Walay presyo'}</span><span aria-hidden="true">›</span></button>`).join('')}</div>` : '<p class="empty">Walay nakit-an.</p>';
+  const line = x => `<button class="item" data-a="edit" data-t="${t}" data-id="${x.id}"><span class="grow">${esc(label(x))}</span><span class="mute num">${t === 'people' ? (x.grp === 'boy' ? 'Car wash' : 'Lot for Less') : x.price != null ? P(x.price) : t === 'vehicles' && vprice(x) != null ? P(vprice(x)) + ' (klase)' : 'Walay presyo'}</span><span aria-hidden="true">›</span></button>`;
+  const groups = t === 'products' ? [...cats(), ''].map(c => [c || 'Uban pa', rows.filter(x => x.cat === c)]).filter(g => g[1].length) : [['', rows]];
+  $('#rows').innerHTML = rows.length ? groups.map(([h, xs]) => `<div class="list">${h ? `<div class="dayh">${esc(h)}</div>` : ''}${xs.map(line).join('')}</div>`).join('') : '<p class="empty">Walay nakit-an.</p>';
 }
 
 // ---------- dialogs ----------
@@ -233,10 +243,11 @@ function ask(title, body, ok, fn, danger) {
 const need = (v, l, min = 0) => { const c = cents(v); if (c == null || c !== c || c < min) throw new Error(`Butangi og sakto nga ${l}.`); return c; };
 const opt = v => cents(v) == null ? null : need(v, 'presyo');
 const priceIn = (v, l = 'Presyo') => `<label>${l}<input name="price" inputmode="decimal" value="${show(v)}"></label>`;
+const catIn = v => `<label>Kategorya<input name="cat" list="catl" maxlength="40" value="${esc(v)}" placeholder="Drinks"></label><datalist id="catl">${[...new Set([...CATS, ...cats()])].map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
 function edit(t, id, grp) {
   const x = B[t].find(r => r.id === id), typed = !x && t === 'vehicles' && S.w ? S.w.q : '';
   const body = t === 'vehicles' ? `<label>Brand<input name="brand" list="brands" maxlength="80" value="${esc(x?.brand)}" placeholder="Toyota"></label><datalist id="brands">${[...new Set(B.vehicles.map(v => v.brand))].map(b => `<option value="${esc(b)}">`).join('')}</datalist><label>Model<input name="model" maxlength="80" value="${esc(x?.model ?? typed)}" placeholder="Hilux"></label><label>Klase<select name="type">${B.types.map(y => `<option value="${y.id}"${y.id === (x?.type || 'sedan') ? ' selected' : ''}>${esc(y.name)}</option>`).join('')}</select></label>`
-    : `<label>Ngalan<input name="name" maxlength="80" value="${esc(x?.name)}"></label>` + (t === 'people' ? `<label>Asa siya?<select name="grp"><option value="staff">Lot for Less</option><option value="boy"${(x?.grp || grp) === 'boy' ? ' selected' : ''}>Car wash boy</option></select></label>` : '');
+    : `<label>Ngalan<input name="name" maxlength="80" value="${esc(x?.name)}"></label>` + (t === 'people' ? `<label>Asa siya?<select name="grp"><option value="staff">Lot for Less</option><option value="boy"${(x?.grp || grp) === 'boy' ? ' selected' : ''}>Car wash boy</option></select></label>` : t === 'products' ? catIn(x?.cat) : '');
   const nid = id || uid();
   ask(x ? 'Usba' : 'Dugang', body + (t === 'people' ? '' : priceIn(x?.price, 'Presyo (pwede blanko)')) + (x ? `<button type="button" class="btn del wide" data-a="remove" data-t="${t}" data-id="${x.id}">Tangtanga sa listahan</button>` : ''), 'I-save', async f => {
     const row = { table: t, id: nid, ...Object.fromEntries(new FormData(f)) };
@@ -246,7 +257,7 @@ function edit(t, id, grp) {
     else if (location.hash.startsWith('#/setup')) setRows(); else route();
   });
 }
-function pickVeh(id) { const v = B.vehicles.find(x => x.id === id), p = vprice(v); Object.assign(S.w, { v, price: show(p), remember: p == null }); }
+function pickVeh(id) { const v = B.vehicles.find(x => x.id === id), p = vprice(v); Object.assign(S.w, { v, pk: null, price: show(p), remember: p == null }); }
 
 const busy = async (btn, fn) => { if (btn.disabled) return; btn.disabled = true; try { await fn(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; } };
 const A = {
@@ -262,11 +273,21 @@ const A = {
   },
   other: () => {
     const nid = uid();
-    ask('Lain nga paninda', `<label>Ngalan<input name="name" maxlength="80" value="${esc(S.q)}"></label>${priceIn(null, 'Tagpila ang usa?')}`, 'Ibutang', async f => {
-      const row = { table: 'products', id: nid, name: f.elements.name.value.trim(), price: need(f.price.value, 'presyo') };
+    ask('Lain nga paninda', `<label>Ngalan<input name="name" maxlength="80" value="${esc(S.q)}"></label>${catIn(S.cat)}${priceIn(null, 'Tagpila ang usa?')}`, 'Ibutang', async f => {
+      const row = { table: 'products', id: nid, name: f.elements.name.value.trim(), cat: f.cat.value.trim(), price: need(f.price.value, 'presyo') };
       await api('save', row); await boot(); dlg.close(); S.q = ''; $('[data-i=prod]').value = ''; addCart(row, row.price);
     });
   },
+  cat: d => { S.cat = d.v; S.q = ''; $('[data-i=prod]').value = ''; prods(); },
+  cprice: d => {
+    const id = V.id, x = cart(id)[d.i], p = B.products.find(y => y.id === x.product_id);
+    ask(esc(x.name), priceIn(x.price, 'Tagpila ang usa?') + (p ? '<label class="check"><input type="checkbox" name="keep" checked>Usba pud sa listahan sa paninda</label>' : ''), 'I-save', async f => {
+      const price = need(f.price.value, 'presyo'), c = cart(id), y = c.find(z => z.id === x.id);
+      if (p && f.keep.checked && p.price !== price) { await api('save', { table: 'products', id: p.id, name: p.name, cat: p.cat, price }); p.price = price; }
+      if (y) y.price = price; setCart(id, c); dlg.close(); prods(); cartBox();
+    });
+  },
+  wpack: d => { const w = S.w, k = B.packages.find(x => x.id === d.id); w.pk = k ? k.id : null; w.price = show(k ? k.price : vprice(w.v)); washPage(); },
   qty: d => { const c = cart(V.id), x = c[d.i]; x.qty = Math.min(999, x.qty + +d.v); if (x.qty < 1) c.splice(d.i, 1); setCart(V.id, c); prods(); cartBox(); },
   saveutang: (d, b) => busy(b, async () => {
     const id = V.id, c = cart(id); await api('utang', { person_id: id, date: S.enc, items: c });
@@ -298,8 +319,8 @@ const A = {
   wadd: d => { const w = S.w; if (d.id in w.adds) delete w.adds[d.id]; else w.adds[d.id] = show(B.addons.find(a => a.id === d.id).price); washPage(); },
   savewash: (d, b) => busy(b, async () => {
     const w = S.w; if (!w.person_id) throw new Error('Pilia kinsa ang naghugas.');
-    const price = need(w.price, 'presyo', 1), addons = Object.entries(w.adds).map(([id, v]) => { const n = B.addons.find(a => a.id === id).name; return { id, name: n, price: need(v, 'presyo sa ' + n) }; });
-    await api('wash', { id: w.id, person_id: w.person_id, date: S.day || today(), time: w.time || null, vehicle_id: w.v.id, vehicle: vname(w.v), price, addons, note: w.note.trim(), remember: w.remember && price !== vprice(w.v) });
+    const pk = B.packages.find(k => k.id === w.pk), price = need(w.price, 'presyo', 1), addons = Object.entries(w.adds).map(([id, v]) => { const n = B.addons.find(a => a.id === id).name; return { id, name: n, price: need(v, 'presyo sa ' + n) }; });
+    await api('wash', { id: w.id, person_id: w.person_id, date: S.day || today(), time: w.time || null, vehicle_id: w.v.id, vehicle: vname(w.v) + (pk ? ', ' + pk.name : ''), price, addons, note: w.note.trim(), remember: !pk && w.remember && price !== vprice(w.v) });
     S.lastBoy = w.person_id; S.w = null; toast('Na-save'); await boot(); go('#/carwash');
   }),
   payout: d => {

@@ -77,3 +77,6 @@ dialog p{margin-bottom:12px}
 @media print{nav.tabs,.actions,.x,.back,.datebar button,#toast,.noprint{display:none!important}body{background:#fff}header.top{background:none;color:#000;padding-inline:14px}.list{break-inside:auto}}
 [data-a=newwash]{margin-bottom:14px}
 #set>input{margin:12px 0}
+.chips.slide{flex-wrap:nowrap;overflow-x:auto;margin:12px -14px 0;padding:2px 14px 6px;scrollbar-width:none}
+.chips.slide button{flex:none}
+.cp{text-align:left;padding:2px 0;min-height:48px}

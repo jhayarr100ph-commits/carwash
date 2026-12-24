@@ -44,23 +44,25 @@ async function checkPin(req, env, pin) {
 
 const SAVE = {
   people: b => ({ name: text(b.name, 'ngalan'), grp: ['staff', 'boy'].includes(b.grp) ? b.grp : text('', 'grupo') }),
-  products: b => ({ name: text(b.name, 'ngalan'), price: moneyOrNull(b.price) }),
+  products: b => ({ name: text(b.name, 'ngalan'), price: moneyOrNull(b.price), cat: b.cat ? text(b.cat, 'kategorya', 40) : '' }),
+  packages: b => ({ name: text(b.name, 'ngalan'), price: moneyOrNull(b.price) }),
   addons: b => ({ name: text(b.name, 'ngalan'), price: moneyOrNull(b.price) }),
   vehicles: b => ({ brand: text(b.brand, 'brand'), model: text(b.model, 'model'), type: text(b.type, 'klase'), price: moneyOrNull(b.price) }),
 };
 
 const routes = {
   async 'GET boot'({ all }) {
-    const [people, products, types, vehicles, addons, settings] = await all([
+    const [people, products, types, vehicles, addons, packages, settings] = await all([
       `SELECT p.*, COALESCE((SELECT SUM(qty*price) FROM utang WHERE person_id=p.id),0)-COALESCE((SELECT SUM(amount) FROM payments WHERE person_id=p.id),0) balance FROM people p ORDER BY name COLLATE NOCASE`,
-      `SELECT p.id,p.name,p.price,p.active,COALESCE(u.n,0) uses FROM products p LEFT JOIN (SELECT product_id,COUNT(*) n FROM utang GROUP BY product_id) u ON u.product_id=p.id WHERE p.active=1 ORDER BY uses DESC,p.rowid`,
+      `SELECT p.id,p.name,p.price,p.cat,p.active,COALESCE(u.n,0) uses FROM products p LEFT JOIN (SELECT product_id,COUNT(*) n FROM utang GROUP BY product_id) u ON u.product_id=p.id WHERE p.active=1 ORDER BY uses DESC,p.rowid`,
       `SELECT * FROM types ORDER BY sort`,
       `SELECT v.id,v.brand,v.model,v.type,v.price,COALESCE(w.n,0) uses FROM vehicles v LEFT JOIN (SELECT vehicle_id,COUNT(*) n FROM washes GROUP BY vehicle_id) w ON w.vehicle_id=v.id WHERE v.active=1 ORDER BY uses DESC,v.rowid`,
       `SELECT * FROM addons WHERE active=1 ORDER BY rowid`,
+      `SELECT * FROM packages WHERE active=1 ORDER BY rowid`,
       `SELECT k,v FROM settings WHERE k IN('pct','addon_shared')`,
     ]);
     const s = Object.fromEntries(settings.map(r => [r.k, Number(r.v)]));
-    return { today: today(), people, products, types, vehicles, addons, settings: s };
+    return { today: today(), people, products, types, vehicles, addons, packages, settings: s };
   },
   async 'GET person'({ q, all }) {
     const p = id(q.get('id')), a = date(q.get('from')), b = date(q.get('to'));
