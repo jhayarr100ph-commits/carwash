@@ -1,6 +1,6 @@
 # carwash
 
-Phone app for a sari-sari store and car wash: store debts per person, a car wash log per boy, daily pay with debt deduction, and reports. Runs on a Cloudflare Worker with a D1 database.
+Phone app for a sari-sari store and car wash: store debts per person, cash sales with printable invoices, a car wash log per boy, daily pay with debt deduction, and reports. Runs on a Cloudflare Worker with a D1 database.
 
 - `src/` – the app (English). `src/worker.js` is the server, `src/app.js` the screens.
 - `src-bisaya/` – the same app in Bisaya, and the version to edit. Copy `app.js`, `worker.js` and `index.html` to `src/`, then run `python3 tools/translate.py src/app.js src/worker.js src/index.html` to make the English one. Add new phrases to that script. `style.css` is the same in both.

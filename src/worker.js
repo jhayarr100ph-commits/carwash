@@ -59,9 +59,9 @@ const routes = {
       `SELECT v.id,v.brand,v.model,v.type,v.price,COALESCE(w.n,0) uses FROM vehicles v LEFT JOIN (SELECT vehicle_id,COUNT(*) n FROM washes GROUP BY vehicle_id) w ON w.vehicle_id=v.id WHERE v.active=1 ORDER BY uses DESC,v.rowid`,
       `SELECT * FROM addons WHERE active=1 ORDER BY rowid`,
       `SELECT * FROM packages WHERE active=1 ORDER BY rowid`,
-      `SELECT k,v FROM settings WHERE k IN('pct','addon_shared')`,
+      `SELECT k,v FROM settings WHERE k IN('pct','addon_shared','shop_name','shop_info')`,
     ]);
-    const s = Object.fromEntries(settings.map(r => [r.k, Number(r.v)]));
+    const s = Object.fromEntries(settings.map(r => [r.k, r.k.startsWith('shop_') ? r.v : Number(r.v)]));
     return { today: today(), people, products, types, vehicles, addons, packages, settings: s };
   },
   async 'GET person'({ q, all }) {
@@ -85,23 +85,34 @@ const routes = {
   },
   async 'GET summary'({ q, all }) {
     const a = date(q.get('from')), b = date(q.get('to'));
-    const [boys, utang, payments, days] = await all([
+    const [boys, utang, payments, days, [sales]] = await all([
       ['SELECT p.name,COUNT(*) n,SUM(w.price+w.addon_total) gross,SUM(w.share) share FROM washes w JOIN people p ON p.id=w.person_id WHERE w.date BETWEEN ? AND ? GROUP BY p.id ORDER BY share DESC', a, b],
       ['SELECT p.grp,SUM(u.qty*u.price) total FROM utang u JOIN people p ON p.id=u.person_id WHERE u.date BETWEEN ? AND ? GROUP BY p.grp', a, b],
       ['SELECT payout_id IS NOT NULL salary,SUM(amount) total FROM payments WHERE date BETWEEN ? AND ? GROUP BY 1', a, b],
       ['SELECT date,COUNT(*) n,SUM(price+addon_total) gross,SUM(share) share FROM washes WHERE date BETWEEN ? AND ? GROUP BY date ORDER BY date DESC', a, b],
+      ['SELECT COUNT(*) n,COALESCE(SUM(total),0) total FROM sales WHERE voided=0 AND date BETWEEN ? AND ?', a, b],
     ]);
-    return { boys, utang, payments, days };
+    return { boys, utang, payments, days, sales };
+  },
+  async 'GET sales'({ q, all }) {
+    const [sales] = await all([['SELECT id,no,time,customer,total,voided FROM sales WHERE date=? ORDER BY no DESC', date(q.get('date'))]]);
+    return { sales };
+  },
+  async 'GET sale'({ q, db }) {
+    const s = await db.prepare('SELECT * FROM sales WHERE id=?').bind(id(q.get('id'))).first();
+    if (!s) throw new Bad('Not found.', 404);
+    return { ...s, items: JSON.parse(s.items) };
   },
   async 'GET export'({ q, all }) {
-    const wash = q.get('kind') === 'washes';
-    const [rows] = await all([wash
+    const kind = q.get('kind'), wash = kind === 'washes';
+    const [rows] = await all([kind === 'sales'
+      ? `SELECT s.no,s.date date,s.time time,s.customer,j.value->>'name' item,j.value->>'qty' qty,(j.value->>'price')/100.0 price,(j.value->>'qty')*(j.value->>'price')/100.0 amount,CASE s.voided WHEN 1 THEN 'void' ELSE '' END void FROM sales s,json_each(s.items) j ORDER BY s.no,j.key` : wash
       ? `SELECT w.date date,w.time time,p.name name,w.vehicle vehicle,w.note plate,w.price/100.0 price,w.addon_total/100.0 extras,w.pct percent,w.share/100.0 boy_share,CASE WHEN w.payout_id IS NULL THEN 'unpaid' ELSE 'paid' END pay_status FROM washes w JOIN people p ON p.id=w.person_id ORDER BY w.date,w.time`
       : `SELECT * FROM (SELECT u.date date,p.name name,'debt' type,u.name item,u.qty qty,u.price/100.0 price,u.qty*u.price/100.0 amount FROM utang u JOIN people p ON p.id=u.person_id UNION ALL SELECT y.date,p.name,CASE WHEN y.payout_id IS NULL THEN 'payment' ELSE 'deducted from pay' END,'',1,-y.amount/100.0,-y.amount/100.0 FROM payments y JOIN people p ON p.id=y.person_id) ORDER BY date,name`]);
     const cell = v => { v = String(v ?? ''); if (/^[=+@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
     const cols = rows.length ? Object.keys(rows[0]) : ['empty'];
     const csv = '\ufeff' + [cols, ...rows.map(r => cols.map(c => r[c]))].map(r => r.map(cell).join(',')).join('\r\n');
-    return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="${wash ? 'carwash' : 'debts'}-${today()}.csv"` } });
+    return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="${kind === 'sales' ? 'sales' : wash ? 'carwash' : 'debts'}-${today()}.csv"` } });
   },
   async 'POST save'({ b, db }) {
     const f = Object.hasOwn(SAVE, b.table) && SAVE[b.table];
@@ -134,6 +145,24 @@ const routes = {
       if (pid) st.push(db.prepare('UPDATE products SET price=? WHERE id=? AND price IS NULL').bind(price, pid));
     }
     await db.batch(st);
+  },
+  async 'POST sale'({ b, db }) {
+    const d = notFuture(b.date), time = b.time ? (/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time) ? b.time : text('', 'time')) : null;
+    if (!Array.isArray(b.items) || !b.items.length || b.items.length > 100) throw new Bad('No items.');
+    const items = b.items.map(i => ({ name: text(i.name, 'item'), qty: int(i.qty, 'quantity', 1, 999), price: money(i.price) }));
+    const total = items.reduce((t, i) => t + i.qty * i.price, 0), cash = money(b.cash, 'amount');
+    if (cash < total) throw new Bad('Not enough cash.');
+    await db.batch([
+      // One statement, so two phones saving at once can never share an invoice number.
+      db.prepare('INSERT INTO sales SELECT ?1,COALESCE(MAX(no),0)+1,?2,?3,?4,?5,?6,?7,0,?8 FROM sales WHERE true ON CONFLICT(id) DO NOTHING')
+        .bind(id(b.id), d, time, b.customer ? text(b.customer, 'name') : null, JSON.stringify(items), total, cash, now()),
+      ...b.items.filter(i => i.product_id).map(i => db.prepare('UPDATE products SET price=? WHERE id=? AND price IS NULL').bind(i.price, id(i.product_id))),
+    ]);
+  },
+  async 'POST sale-void'({ b, db }) { await db.prepare('UPDATE sales SET voided=1 WHERE id=?').bind(id(b.id)).run(); },
+  async 'POST shop'({ b, db }) {
+    const set = (k, v) => db.prepare('UPDATE settings SET v=? WHERE k=?').bind(v, k);
+    await db.batch([set('shop_name', text(b.name, 'name')), set('shop_info', b.info ? text(b.info, 'address', 160) : '')]);
   },
   async 'POST utang-del'({ b, db }) { await db.prepare('DELETE FROM utang WHERE id=?').bind(id(b.id)).run(); },
   async 'POST pay'({ b, db }) {

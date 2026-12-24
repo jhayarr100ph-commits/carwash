@@ -41,11 +41,12 @@ const boot = async () => { B = await api('boot'); };
 // ---------- shell ----------
 const ICON = {
   utang: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
+  sales: '<path d="M5 8h14l-1 13H6zM9 8V6a3 3 0 0 1 6 0v2"/>',
   carwash: '<path d="M4 17v-4l2-5h12l2 5v4zM4 13h16M7 17v2M17 17v2M8 2v2M12 2v2M16 2v2"/>',
   kwenta: '<path d="M4 20V10M10 20V4M16 20v-8M21 20H3"/>',
   setup: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
 };
-const tabs = cur => `<nav class="tabs">${[['utang', 'Debts'], ['carwash', 'Car Wash'], ['kwenta', 'Reports'], ['setup', 'Setup']].map(([k, l]) => `<a href="#/${k}"${k === cur ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${l}</a>`).join('')}</nav>`;
+const tabs = cur => `<nav class="tabs">${[['utang', 'Debts'], ['sales', 'Sales'], ['carwash', 'Car Wash'], ['kwenta', 'Reports'], ['setup', 'Setup']].map(([k, l]) => `<a href="#/${k}"${k === cur ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${l}</a>`).join('')}</nav>`;
 const page = (title, body, { tab, back } = {}) => { app.className = ''; app.innerHTML = `<header class="top">${back ? `<button class="back" data-a="go" data-to="${back}" aria-label="Back">‹</button>` : ''}<h1>${title}</h1></header><main>${body}</main>${tab ? tabs(tab) : ''}`; };
 const seg = (a, cur, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-a="${a}" data-v="${v}" aria-pressed="${v === cur}">${l}</button>`).join('')}</div>`;
 const go = h => { if (location.hash === h) route(); else location.hash = h; };
@@ -65,6 +66,11 @@ async function route() {
       const per = S.per ||= period(today()), d = await api(`person?id=${id}&from=${per.from}&to=${per.to}`);
       if (n === seq) { V = { id, d }; personPage(); }
     } else if (r === 'encode' && person(id)) { S.q = ''; encodePage(id); }
+    else if (r === 'sales') {
+      const day = S.sday || today(), d = await api('sales?date=' + day);
+      if (n === seq) salesPage(day, d.sales);
+    } else if (r === 'newsale') { S.q = ''; salePage(); }
+    else if (r === 'invoice') { const d = await api('sale?id=' + id); if (n === seq) { V = { sale: d }; invoicePage(); } }
     else if (r === 'carwash') {
       const day = S.day || today(), d = await api('day?date=' + day);
       if (n === seq) { V = { day, d }; dayPage(); }
@@ -125,12 +131,13 @@ const setCart = (id, c) => c.length ? localStorage.setItem('cart-' + id, JSON.st
 function encodePage(id) {
   V = { id }; S.enc ||= today();
   page('+ Add debt: ' + name(person(id)), `<label>Date on the paper<input type="date" data-c="enc" value="${S.enc}" max="${today()}"></label>
-  <input type="search" data-i="prod" placeholder="Search items" aria-label="Search items" value="${esc(S.q)}"><div class="chips slide" id="cats"></div><div class="grid" id="prods"></div><div id="cart"></div>`, { back: '#/tao/' + id });
+  ${picker}`, { back: '#/tao/' + id });
   prods(); cartBox();
 }
 // Known categories keep this order; ones Lola types herself follow.
 const CATS = ['Meals', 'Drinks', 'Junk food', 'Bread & sweets', 'Noodles & canned', 'Cooking', 'Cigarettes', 'Soap & toiletries'];
 const cats = () => { const have = new Set(B.products.map(p => p.cat).filter(Boolean)); return [...CATS.filter(c => have.has(c)), ...[...have].filter(c => !CATS.includes(c)).sort()]; };
+const picker = '<input type="search" data-i="prod" placeholder="Search items" aria-label="Search items"><div class="chips slide" id="cats"></div><div class="grid" id="prods"></div><div id="cart"></div>';
 function prods() {
   const q = S.q.trim().toLowerCase(), c = cart(V.id), cs = cats();
   if (!cs.includes(S.cat)) S.cat = '';
@@ -142,12 +149,35 @@ function prods() {
 }
 function cartBox() {
   const c = cart(V.id); app.className = c.length ? 'cart' : '';
-  $('#cart').innerHTML = c.length ? `<div class="cartbox"><ul>${c.map((x, i) => `<li><button class="grow cp" data-a="cprice" data-i="${i}" aria-label="Change price of ${esc(x.name)}">${esc(x.name)}<br><span class="mute num">${P(x.price)} each ✎</span></button><button class="qty" data-a="qty" data-i="${i}" data-v="-1" aria-label="One less ${esc(x.name)}">−</button><b class="num">${x.qty}</b><button class="qty" data-a="qty" data-i="${i}" data-v="1" aria-label="One more ${esc(x.name)}">+</button></li>`).join('')}</ul><button class="btn go wide" data-a="saveutang">Save ${P(sum(c, x => x.price * x.qty))}</button></div>` : '';
+  $('#cart').innerHTML = c.length ? `<div class="cartbox"><ul>${c.map((x, i) => `<li><button class="grow cp" data-a="cprice" data-i="${i}" aria-label="Change price of ${esc(x.name)}">${esc(x.name)}<br><span class="mute num">${P(x.price)} each ✎</span></button><button class="qty" data-a="qty" data-i="${i}" data-v="-1" aria-label="One less ${esc(x.name)}">−</button><b class="num">${x.qty}</b><button class="qty" data-a="qty" data-i="${i}" data-v="1" aria-label="One more ${esc(x.name)}">+</button></li>`).join('')}</ul><button class="btn go wide" data-a="${V.id === 'sale' ? 'paysale' : 'saveutang'}">${V.id === 'sale' ? 'Take payment' : 'Save'} ${P(sum(c, x => x.price * x.qty))}</button></div>` : '';
 }
 function addCart(p, price) {
   const c = cart(V.id), f = c.find(x => x.product_id === p.id && x.price === price);
   if (f) f.qty++; else c.push({ id: uid(), product_id: p.id, name: p.name, price, qty: 1 });
   setCart(V.id, c); prods(); cartBox();
+}
+
+// ---------- sales to walk-in customers ----------
+const invNo = n => 'No. ' + String(n).padStart(5, '0');
+function salesPage(day, list) {
+  const ok = list.filter(x => !x.voided);
+  page('Store sales', `${datebar('sday', `<label class="mid">${day === today() ? 'Today' : fd(day)}<input type="date" data-c="sday" value="${day}" max="${today()}"></label>`)}
+  <button class="btn go wide" data-a="go" data-to="#/newsale">+ New sale</button>
+  ${list.length ? `<div class="list" id="sales"><div class="sum big"><span>Total sales</span>${peso(sum(ok, x => x.total))}</div>${list.map(x => `<button class="item" data-a="go" data-to="#/invoice/${x.id}"><span class="grow"><b>${x.customer ? esc(x.customer) : 'Customer'}</b><br><span class="mute">${[invNo(x.no), ampm(x.time)].filter(Boolean).join(' · ')}</span></span>${x.voided ? '<span class="mute">Cancelled</span>' : peso(x.total)}<span aria-hidden="true">›</span></button>`).join('')}</div>` : '<p class="empty">No sales recorded for this day.</p>'}`, { tab: 'sales' });
+}
+function salePage() {
+  V = { id: 'sale' };
+  page('New sale', `<p class="mute">${fd(S.sday || today())}</p>${picker}`, { back: '#/sales' });
+  prods(); cartBox();
+}
+function invoicePage() {
+  const s = V.sale, { shop_name, shop_info } = B.settings;
+  page('Invoice', `<div class="inv"><h2>${esc(shop_name)}</h2>${shop_info ? `<p>${esc(shop_info)}</p>` : ''}<p class="ttl">INVOICE${s.voided ? ' (CANCELLED)' : ''}</p>
+  <div class="ln"><span>${invNo(s.no)}</span><span>${fd(s.date)}, ${s.date.slice(0, 4)}</span></div><div class="ln"><span>${s.customer ? 'Customer: ' + esc(s.customer) : ''}</span><span>${ampm(s.time)}</span></div><hr>
+  ${s.items.map(i => `<div class="ln"><span>${esc(i.name)}<br>${i.qty} × ${peso(i.price)}</span>${peso(i.qty * i.price)}</div>`).join('')}<hr>
+  <div class="ln tot"><span>TOTAL</span>${peso(s.total)}</div><div class="ln"><span>Cash</span>${peso(s.cash)}</div><div class="ln"><span>Change</span>${peso(s.cash - s.total)}</div><hr><p>Thank you!</p><p class="fine">This is not an official BIR invoice.</p></div>
+  <div class="actions"><button class="btn go" data-a="print">Print</button><button class="btn" data-a="shareinv">Send</button><button class="btn" data-a="go" data-to="#/newsale">+ New sale</button></div>
+  ${s.voided ? '' : `<button class="btn del wide noprint" data-a="voidsale">Cancel this sale</button>`}`, { back: '#/sales', tab: 'sales' });
 }
 
 // ---------- car wash ----------
@@ -208,20 +238,21 @@ function kwentaPage(R, d) {
   page('Reports', seg('range', S.range, [['karon', 'Today'], ['kinsenas', 'Half-month'], ['bulan', 'Month']]) + `<p class="lbl">${R.label}</p>
   <div class="list"><div class="dayh">Car wash</div><div class="sum"><span>Income (${sum(d.days, x => x.n)} vehicle(s))</span>${peso(g)}</div><div class="sum"><span>Boys' share</span>${peso(-s)}</div><div class="sum big"><span>Lola keeps</span>${peso(g - s)}</div></div>
   ${d.boys.length ? `<div class="list"><div class="dayh">Per boy</div>${d.boys.map(b => `<div class="sum"><span>${esc(b.name)}<br><span class="mute">${b.n} vehicle(s)</span></span><b>${peso(b.share)}</b></div>`).join('')}</div>` : ''}
-  <div class="list"><div class="dayh">Store</div><div class="sum"><span>New debt, Lot for Less</span>${peso(u('staff'))}</div><div class="sum"><span>New debt, car wash boys</span>${peso(u('boy'))}</div><div class="sum"><span>Paid in cash</span>${peso(y(0))}</div><div class="sum"><span>Deducted from pay</span>${peso(y(1))}</div><div class="sum big"><span>All debts now</span><span class="red">${peso(sum(B.people, p => Math.max(0, p.balance)))}</span></div></div>
+  <div class="list"><div class="dayh">Store</div><div class="sum"><span>Cash sales (${d.sales.n})</span>${peso(d.sales.total)}</div><div class="sum"><span>New debt, Lot for Less</span>${peso(u('staff'))}</div><div class="sum"><span>New debt, car wash boys</span>${peso(u('boy'))}</div><div class="sum"><span>Paid in cash</span>${peso(y(0))}</div><div class="sum"><span>Deducted from pay</span>${peso(y(1))}</div><div class="sum big"><span>All debts now</span><span class="red">${peso(sum(B.people, p => Math.max(0, p.balance)))}</span></div></div>
   ${d.days.length > 1 ? `<div class="list"><div class="dayh">Car wash per day</div>${d.days.map(x => `<div class="sum"><span>${fd(x.date)}<br><span class="mute">${x.n} vehicle(s)</span></span>${peso(x.gross)}</div>`).join('')}</div>` : ''}`, { tab: 'kwenta' });
 }
 
 // ---------- setup ----------
 function setupPage() {
-  page('Setup', `<label>What do you want to change?<select data-c="setup">${[['people', 'People'], ['products', 'Store items and prices'], ['vehicles', 'Vehicles and prices'], ['types', 'Prices by vehicle type'], ['packages', 'Packages (Premium Care)'], ['addons', 'Armor and other extras'], ['pct', 'Boys\' percentage'], ['pin', 'PIN and backup']].map(([k, l]) => `<option value="${k}"${k === S.setup ? ' selected' : ''}>${l}</option>`).join('')}</select></label><div id="set"></div>`, { tab: 'setup' });
+  page('Setup', `<label>What do you want to change?<select data-c="setup">${[['people', 'People'], ['products', 'Store items and prices'], ['vehicles', 'Vehicles and prices'], ['types', 'Prices by vehicle type'], ['packages', 'Packages (Premium Care)'], ['addons', 'Armor and other extras'], ['pct', 'Boys\' percentage'], ['shop', 'Store name (on invoices)'], ['pin', 'PIN and backup']].map(([k, l]) => `<option value="${k}"${k === S.setup ? ' selected' : ''}>${l}</option>`).join('')}</select></label><div id="set"></div>`, { tab: 'setup' });
   S.sq = ''; setBody();
 }
 function setBody() {
   const t = S.setup, el = $('#set');
   if (t === 'types') el.innerHTML = `<p class="mute">Used when a vehicle has no price of its own.</p><form data-f="types">${B.types.map(x => `<label>${esc(x.name)}<input name="${x.id}" inputmode="decimal" value="${show(x.price)}" placeholder="No price"></label>`).join('')}<p class="err"></p><button class="btn go wide">Save</button></form>`;
   else if (t === 'pct') el.innerHTML = `<form data-f="pct"><label>What percent goes to the boy?<input name="pct" inputmode="decimal" value="${B.settings.pct}"></label><label class="check"><input type="checkbox" name="sh"${B.settings.addon_shared ? ' checked' : ''}>Include Armor and other extras in the split</label><p class="mute">Washes already recorded do not change. This applies to new ones only.</p><p class="err"></p><button class="btn go wide">Save</button></form>`;
-  else if (t === 'pin') el.innerHTML = `<form data-f="pin"><label>Current PIN<input name="old" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" required></label><label>New PIN (6 digits)<input name="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" required></label><p class="err"></p><button class="btn go wide">Change PIN</button></form><span class="lbl">Backup (opens in Excel or Sheets)</span><div class="actions"><button class="btn" data-a="dl" data-v="utang">Debts</button><button class="btn" data-a="dl" data-v="washes">Car wash</button></div><button class="btn del wide" data-a="logout">Log out</button>`;
+  else if (t === 'shop') el.innerHTML = `<form data-f="shop"><label>Store name<input name="shop" maxlength="80" value="${esc(B.settings.shop_name)}"></label><label>Address or phone (optional)<input name="info" maxlength="160" value="${esc(B.settings.shop_info)}"></label><p class="mute">This is printed at the top of every invoice.</p><p class="err"></p><button class="btn go wide">Save</button></form>`;
+  else if (t === 'pin') el.innerHTML = `<form data-f="pin"><label>Current PIN<input name="old" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" required></label><label>New PIN (6 digits)<input name="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" required></label><p class="err"></p><button class="btn go wide">Change PIN</button></form><span class="lbl">Backup (opens in Excel or Sheets)</span><div class="actions"><button class="btn" data-a="dl" data-v="utang">Debts</button><button class="btn" data-a="dl" data-v="sales">Sales</button><button class="btn" data-a="dl" data-v="washes">Car wash</button></div><button class="btn del wide" data-a="logout">Log out</button>`;
   else { el.innerHTML = `<button class="btn go wide" data-a="edit" data-t="${t}">+ Add</button><input type="search" data-i="set" placeholder="Search" aria-label="Search"><div id="rows"></div>`; setRows(); }
 }
 function setRows() {
@@ -259,12 +290,17 @@ function edit(t, id, grp) {
 }
 function pickVeh(id) { const v = B.vehicles.find(x => x.id === id), p = vprice(v); Object.assign(S.w, { v, pk: null, price: show(p), remember: p == null }); }
 
+async function sendText(text) {
+  if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); toast('Copied. Paste it in Messenger.'); } catch { ask('Copy this', `<p>${esc(text).replace(/\n/g, '<br>')}</p>`, 'OK', async () => dlg.close()); }
+}
 const busy = async (btn, fn) => { if (btn.disabled) return; btn.disabled = true; try { await fn(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; } };
 const A = {
   go: d => go(d.to), retry: () => route(), close: () => dlg.close(),
   grp: d => { S.grp = d.v; utangPage(); }, range: d => { S.range = d.v; route(); },
   per: d => { S.per = period(+d.v < 0 ? addDay(S.per.from, -1) : addDay(S.per.to, 1)); route(); },
   day: d => { const n = addDay(S.day || today(), +d.v); if (n <= today()) { S.day = n === today() ? null : n; route(); } },
+  sday: d => { const n = addDay(S.sday || today(), +d.v); if (n <= today()) { S.sday = n === today() ? null : n; route(); } },
   edit: d => edit(d.t, d.id, d.grp), print: () => window.print(),
   add: d => {
     const p = B.products.find(x => x.id === d.id);
@@ -294,6 +330,23 @@ const A = {
     setCart(id, []); toast(`Saved ${P(sum(c, x => x.qty * x.price))} for ${person(id).name}`);
     S.per = period(S.enc); await boot(); go('#/tao/' + id);
   }),
+  paysale: () => {
+    const c = cart('sale'), total = sum(c, x => x.qty * x.price), day = S.sday || today();
+    // Reusing the first line's id means a retry after a lost signal cannot save the sale twice.
+    const sid = c[0].id;
+    ask('Payment ' + P(total), `<label>Cash received<input name="price" inputmode="decimal" value="${show(total)}" data-i="cash" data-g="${total}"></label><div class="chips">${[...new Set([total, ...[2000, 5000, 10000, 20000, 50000, 100000].filter(x => x > total)])].slice(0, 5).map(x => `<button type="button" data-a="cash" data-v="${show(x)}">${x === total ? 'Exact' : P(x)}</button>`).join('')}</div><div class="share"><span>Change</span><span id="chg">${peso(0)}</span></div><label>Customer name (optional)<input name="cust" maxlength="80"></label>`, 'Save and show invoice', async f => {
+      const cash = need(f.price.value, 'amount'); if (cash < total) throw new Error('Not enough cash.');
+      await api('sale', { id: sid, date: day, time: day === today() ? manila().slice(11, 16) : null, customer: f.cust.value.trim(), items: c, cash });
+      setCart('sale', []); dlg.close(); toast('Saved'); boot().catch(() => {}); go('#/invoice/' + sid);
+    });
+    $('[name=price]', dlg).select();
+  },
+  cash: d => { const i = $('[data-i=cash]'); i.value = d.v; I.cash(i); },
+  voidsale: () => ask('Cancel this sale?', '<p>The invoice number stays on record, but the sale is no longer counted in the total.</p>', 'Cancel sale', async () => { await api('sale-void', { id: V.sale.id }); dlg.close(); await route(); }, true),
+  shareinv: () => {
+    const s = V.sale;
+    sendText([B.settings.shop_name, B.settings.shop_info, `INVOICE ${invNo(s.no)}${s.voided ? ' (CANCELLED)' : ''}`, `${fd(s.date)}, ${s.date.slice(0, 4)} ${ampm(s.time)}`, s.customer && 'Customer: ' + s.customer, '-', ...s.items.map(i => `${i.qty} × ${i.name} = ${P(i.qty * i.price)}`), '-', `TOTAL: ${P(s.total)}`, `Cash: ${P(s.cash)}`, `Change: ${P(s.cash - s.total)}`, 'This is not an official BIR invoice.'].filter(Boolean).join('\n'));
+  },
   pay: () => {
     const t = statement(), nid = uid(), v = Math.max(0, Math.min(t.end, V.d.balance));
     ask('Payment from ' + name(person(V.id)), `<p>Owes now: <b>${peso(V.d.balance)}</b></p>${priceIn(v || null, 'How much was paid?')}<label>Date<input type="date" name="date" value="${today()}" max="${today()}"></label>`, 'Save payment', async f => {
@@ -308,11 +361,7 @@ const A = {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sure? Tap again'; return; }
     await api('remove', { table: d.t, id: d.id }); await boot(); dlg.close(); toast('Removed'); route();
   }),
-  share: async () => {
-    const text = shareText();
-    if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-    try { await navigator.clipboard.writeText(text); toast('Copied. Paste it in Messenger.'); } catch { ask('Copy this', `<p>${esc(text).replace(/\n/g, '<br>')}</p>`, 'OK', async () => dlg.close()); }
-  },
+  share: () => sendText(shareText()),
   newwash: () => { S.w = null; go('#/wash'); },
   wboy: d => { S.w.person_id = d.id; washPage(); }, wveh: d => { pickVeh(d.id); washPage(); window.scrollTo(0, 0); },
   wclear: () => { S.w.v = null; S.w.q = ''; washPage(); },
@@ -335,6 +384,7 @@ const A = {
   logout: (d, b) => busy(b, async () => { await api('logout', {}); login(); }),
 };
 const I = {
+  cash: e => { $('.err', dlg).textContent = ''; const n = (cents(e.value) || 0) - e.dataset.g; $('#chg').innerHTML = n >= 0 ? peso(n) : 'Not enough'; },
   prod: e => { S.q = e.value; prods(); }, veh: e => { S.w.q = e.value; vehs(); }, set: e => { S.sq = e.value; setRows(); },
   wprice: e => { S.w.price = e.value; washCalc(); }, waddp: e => { S.w.adds[e.dataset.id] = e.value; washCalc(); },
   wtime: e => { S.w.time = e.value; }, wnote: e => { S.w.note = e.value; },
@@ -343,6 +393,7 @@ const I = {
 const C = {
   enc: e => { if (e.value && e.value <= today()) S.enc = e.value; else e.value = S.enc; },
   day: e => { if (e.value && e.value <= today()) S.day = e.value === today() ? null : e.value; route(); },
+  sday: e => { if (e.value && e.value <= today()) S.sday = e.value === today() ? null : e.value; route(); },
   wrem: e => { S.w.remember = e.checked; }, setup: e => { S.setup = e.value; S.sq = ''; setBody(); },
 };
 const F = {
@@ -350,6 +401,7 @@ const F = {
   dlg: f => onOk(f),
   types: async f => { await api('settings', { types: B.types.map(t => ({ id: t.id, price: opt(f.elements[t.id].value) })) }); await boot(); toast('Saved'); },
   pct: async f => { const n = Number(f.pct.value); if (f.pct.value.trim() === '' || !(n >= 0 && n <= 100)) throw new Error('The percentage must be 0 to 100.'); await api('settings', { pct: n, addon_shared: f.sh.checked }); await boot(); toast('Saved'); },
+  shop: async f => { await api('shop', { name: f.shop.value, info: f.info.value.trim() }); await boot(); toast('Saved'); },
   pin: async f => { await api('pin', { old: f.old.value, pin: f.pin.value }); f.reset(); toast('PIN changed'); },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a](b.dataset, b); });
@@ -362,5 +414,5 @@ document.addEventListener('submit', async e => {
 });
 addEventListener('hashchange', route);
 // Another family member may have added entries while this phone was asleep.
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && B && !dlg.open && !/^#\/(encode|wash|setup)/.test(location.hash)) refresh().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && B && !dlg.open && !/^#\/(encode|wash|setup|newsale|invoice)/.test(location.hash)) refresh().catch(() => {}); });
 route();

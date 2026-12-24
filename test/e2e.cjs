@@ -29,11 +29,21 @@ ok('vios price untouched',(await p.evaluate(()=>fetch('/api/boot').then(r=>r.jso
 await p.click('nav >> text=Reports');await p.waitForSelector('text=Per boy');await shot('8kwenta');
 await p.click('nav >> text=Setup');for(const v of ['vehicles','types','pct','pin','packages','products']){await p.selectOption('select',v);await p.waitForTimeout(80);if(v=='vehicles')await shot('9veh')}
 await shot('12items');
+// walk-in sale with invoice
+await p.click('nav >> text=Sales');await p.click('text=+ New sale');await p.click('#cats >> text=Drinks');await tile('Coke Mismo');await tile('Coke Mismo');await p.click('#cats >> text=Junk food');await tile('Piattos');await shot('13sale');
+await p.click('[data-a=paysale]');await p.fill('dialog [name=price]','50');await p.click('dialog .go');await p.waitForSelector('dialog .err:not(:empty)');await p.click('dialog >> text=₱100');ok('change',(await txt('#chg'))=='₱40'&&!(await p.isVisible('dialog .err')));await p.fill('[name=cust]','Aling Nena');await shot('14cash');await p.click('dialog .go');await p.waitForSelector('.inv');
+ok('invoice',/No\. 00001.*Aling Nena.*TOTAL ₱60 Cash ₱100 Change ₱40/.test(await txt('.inv')));await p.waitForTimeout(2600);await shot('15inv');await p.emulateMedia({media:'print'});await shot('16print');ok('print hides app',!(await p.isVisible('header.top'))&&!(await p.isVisible('nav.tabs'))&&!(await p.isVisible('[data-a=voidsale]')));await p.emulateMedia({media:'screen'});
+await p.click('nav >> text=Sales');await p.waitForSelector('#sales');ok('day total',(await txt('#sales')).includes('Total sales ₱60'));await shot('17sales');
+await p.click('nav >> text=Reports');await p.waitForSelector('text=Cash sales');ok('report sales',(await txt('main')).includes('Cash sales (1) ₱60'));
+await p.click('nav >> text=Sales');await p.click('#sales .item');await p.click('[data-a=voidsale]');await p.click('dialog .del');await p.waitForSelector('text=(CANCELLED)');
+await p.click('nav >> text=Setup');await p.selectOption('select','shop');await p.fill('[name=shop]',"Lola's \"Mart\"");await p.click('#set .go');await p.waitForTimeout(400);ok('shop name',(await p.evaluate(()=>fetch('/api/boot').then(r=>r.json()))).settings.shop_name=="Lola's \"Mart\"");
 // API guards
 const post=(u,d)=>p.evaluate(async([u,d])=>{const r=await fetch('/api/'+u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)});return r.status+' '+await r.text()},[u,d]);
 const bt=await p.evaluate(()=>fetch('/api/boot').then(r=>r.json()));const mk=bt.people.find(x=>x.name=='Mark').id,t=bt.today;
 await post('wash',{id:'wtest-1',person_id:mk,date:t,vehicle:'X',price:10000,addons:[]});await post('wash',{id:'wtest-1',person_id:mk,date:t,vehicle:'X',price:10000,addons:[]});
 const pay=i=>post('payout',{id:i,person_id:mk,date:t,gross:4000,deduct:0,washes:['wtest-1']});const rr=await Promise.all([pay('pay-aaaa'),pay('pay-bbbb')]);ok('double payout: one wins '+rr.map(x=>x.slice(0,3)),rr.filter(x=>x.startsWith('200')).length==1);
+const sale=i=>post('sale',{id:i,date:t,cash:5000,items:[{id:'aaaa1',name:'=x',qty:1,price:1000}]});const sr=await Promise.all(['sale-a','sale-b','sale-c','sale-a'].map(sale));const sl=await p.evaluate(t=>fetch('/api/sales?date='+t).then(r=>r.json()),t);ok('invoice numbers unique, void counted',sr.every(x=>x.startsWith('200'))&&sl.sales.map(x=>x.no).join()=='4,3,2,1'&&sl.sales[3].voided==1);
+ok('export sales',(await p.evaluate(()=>fetch('/api/export?kind=sales').then(r=>r.text()))).includes('Coke Mismo'));
 ok('future date',(await post('pay',{id:'xxxx1',person_id:mk,date:'2099-01-01',amount:5})).startsWith('400'));
 ok('export',(await p.evaluate(()=>fetch('/api/export?kind=washes').then(r=>r.text()))).includes('Toyota Hilux'));
 ok('export utang',(await p.evaluate(()=>fetch('/api/export?kind=utang').then(r=>r.text()))).includes('Marlboro'));

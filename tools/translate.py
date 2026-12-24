@@ -1,5 +1,37 @@
 import sys,re
 M=''''kategorya'|'category'
+Kulang ang kwarta.|Not enough cash.
+s.date petsa,s.time oras,|s.date date,s.time time,
+item,j.value->>'qty' gidaghanon,(j.value->>'price')/100.0 presyo,(j.value->>'qty')*(j.value->>'price')/100.0 kantidad|item,j.value->>'qty' qty,(j.value->>'price')/100.0 price,(j.value->>'qty')*(j.value->>'price')/100.0 amount
+['sales', 'Halin']|['sales', 'Sales']
+data-v="sales">Halin<|data-v="sales">Sales<
+Halin sa tindahan|Store sales
+Halin nga cash (|Cash sales (
++ Bag-ong halin|+ New sale
+Bag-ong halin|New sale
+Tanang halin|Total sales
+Wala pay halin niining adlawa.|No sales recorded for this day.
+>Gikansela<|>Cancelled<
+(GIKANSELA)|(CANCELLED)
+Kanselahon kini nga halin?|Cancel this sale?
+Kanselahon kini nga halin|Cancel this sale
+'Kanselahon'|'Cancel sale'
+Magpabilin ang numero sa invoice, pero dili na siya iapil sa total.|The invoice number stays on record, but the sale is no longer counted in the total.
+Sukli|Change
+Salamat!|Thank you!
+Dili kini opisyal nga BIR invoice.|This is not an official BIR invoice.
+>Ipadala<|>Send<
+? 'Bayad' : 'I-save ang'}|? 'Take payment' : 'Save'}
+ask('Bayad ' +|ask('Payment ' +
+Kwarta nga gihatag|Cash received
+'Sakto'|'Exact'
+'Kulang'|'Not enough'
+Ngalan sa customer (pwede blanko)|Customer name (optional)
+I-save ug ipakita ang invoice|Save and show invoice
+Ngalan sa tindahan (sa invoice)|Store name (on invoices)
+Ngalan sa tindahan|Store name
+Address o numero (pwede blanko)|Address or phone (optional)
+Mogawas kini sa taas sa matag invoice.|This is printed at the top of every invoice.
 'Tanan'|'All'
 Usba ang presyo sa |Change price of 
  ang usa ✎| each ✎
@@ -52,7 +84,7 @@ ORDER BY petsa,ngalan|ORDER BY date,name
 'kantidad'|'amount'
 'presyo sa '|'price for '
 }-${today()}.csv|}-${today()}.csv
-? 'carwash' : 'utang'}|? 'carwash' : 'debts'}
+wash ? 'carwash' : 'utang'}|wash ? 'carwash' : 'debts'}
 Listahan ni Lola|Lola's Ledger
 Kinahanglan og JavaScript.|JavaScript is required.
 Nag-load…|Loading…
@@ -61,7 +93,9 @@ lang="ceb"|lang="en"
 ['Dom', 'Lun', 'Mar', 'Miy', 'Huw', 'Biy', 'Sab']|['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 Walay signal. Wala pa na-save. Sulayi balik.|No signal. Not saved yet. Try again.
 Naay problema.|Something went wrong.
-['utang', 'Utang'], ['carwash', 'Car Wash'], ['kwenta', 'Kwenta'], ['setup', 'Listahan']|['utang', 'Debts'], ['carwash', 'Car Wash'], ['kwenta', 'Reports'], ['setup', 'Setup']
+['utang', 'Utang']|['utang', 'Debts']
+['kwenta', 'Kwenta']|['kwenta', 'Reports']
+['setup', 'Listahan']|['setup', 'Setup']
 Ibutang ang 6 ka numero nga PIN|Enter your 6-digit PIN
 >Sulod<|>Log in<
 text=Sulod|text=Log in
