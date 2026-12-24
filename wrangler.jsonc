@@ -1,0 +1,3 @@
+{ "name": "lola-negosyo", "main": "src/worker.js", "compatibility_date": "2026-12-20",
+  "observability": { "enabled": true, "traces": { "enabled": true } },
+  "d1_databases": [{ "binding": "DB", "database_name": "lola-negosyo", "database_id": "98396572-af8a-43af-9ef8-b48f671a192d" }] }
